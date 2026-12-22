@@ -36,7 +36,7 @@ class MainActivity : Activity() {
                 else login(SERVER, name.text.toString())
             }
         }
-        setContentView(ScrollView(this).apply { addView(box) })
+        setContentView(ScrollView(this).apply { fitsSystemWindows = true; addView(box) })
         if (prefs.getString("token", null) != null) start()
     }
 
