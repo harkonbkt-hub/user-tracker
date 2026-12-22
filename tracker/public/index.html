@@ -8,8 +8,7 @@ button{background:#10302c;color:#fff}#stop{background:#b3261e;border-color:#b326
 </style>
 <h1>Bagikan lokasi ke admin</h1>
 <form id="form">
-  <input id="name" placeholder="Username" autocapitalize="none" maxlength="40" required>
-  <input id="code" type="password" placeholder="Password" required>
+  <input id="name" placeholder="Nama Anda" maxlength="40" required>
   <label><input type="checkbox" id="ok" required> Saya setuju lokasi saya dilihat admin setiap kali aplikasi ini dibuka, sampai saya keluar.</label>
   <button>Mulai berbagi</button>
 </form>
@@ -54,8 +53,8 @@ $('form').onsubmit = async (e) => {
   e.preventDefault();
   const button = e.submitter; button.disabled = true;
   try {
-    const r = await api('/api/join', 'POST', { username: $('name').value, password: $('code').value, consent: $('ok').checked });
-    if (!r.ok) return say(r.status === 429 ? 'Terlalu banyak percobaan. Tunggu 10 menit.' : 'Gagal masuk. Periksa username dan password.');
+    const r = await api('/api/join', 'POST', { name: $('name').value, consent: $('ok').checked });
+    if (!r.ok) return say(r.status === 429 ? 'Terlalu banyak percobaan. Tunggu 10 menit.' : 'Gagal masuk. Coba lagi.');
     token = (await r.json()).token;
     save(token); begin();
   } catch { say('Server tidak terjangkau.'); }

@@ -1,6 +1,7 @@
 // Versi Cloudflare: satu Durable Object memegang semua data di memori.
 import { DurableObject } from 'cloudflare:workers';
 import store from './store.js';
+import config from './config.js';
 
 const reply = (status, data, headers = {}) => new Response(data ? JSON.stringify(data) : null,
   { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers } });
@@ -28,25 +29,23 @@ export class Tracker extends DurableObject {
   async fetch(req) {
     try {
       const route = `${req.method} ${new URL(req.url).pathname}`;
-      const user = () => store.auth(req.headers.get('authorization')?.slice(7), this.env.SECRET, this.env.USERS);
+      const user = () => store.auth(req.headers.get('authorization')?.slice(7), config.SECRET);
 
       if (route === 'POST /api/admin/login') {
-        this.check(req, (await this.body(req)).password, this.env.ADMIN_PASSWORD);
-        const sid = store.adminToken(this.env.SECRET);
+        this.check(req, (await this.body(req)).password, config.ADMIN_PASSWORD);
+        const sid = store.adminToken(config.SECRET);
         return reply(204, null, { 'Set-Cookie': `sid=${sid}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=2592000` });
       }
       if (route === 'GET /api/admin/users') {
         const sid = /(?:^|; )sid=([\w.-]+)/.exec(req.headers.get('cookie') || '')?.[1];
-        if (!store.isAdmin(sid, this.env.SECRET)) throw 401;
+        if (!store.isAdmin(sid, config.SECRET)) throw 401;
         return reply(200, store.list());
       }
       if (route === 'POST /api/join') {
-        const { username, password, consent } = await this.body(req);
-        const name = String(username || '').trim().toLowerCase();
-        const expected = store.accounts(this.env.USERS).get(name);
-        this.check(req, String(password), expected || this.env.SECRET);
-        if (!expected || consent !== true) throw 400;
-        const s = store.join(name, expected, this.env.SECRET);
+        const { name: raw, consent } = await this.body(req);
+        const name = String(raw || '').trim().slice(0, 40);
+        if (!name || consent !== true) throw 400;
+        const s = store.join(name, config.SECRET);
         return reply(201, s);
       }
       if (route === 'POST /api/location') {

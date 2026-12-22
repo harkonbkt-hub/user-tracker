@@ -11,6 +11,8 @@ import android.widget.*
 import org.json.JSONObject
 import kotlin.concurrent.thread
 
+private const val SERVER = "https://user-tracker.harkon-bkt.workers.dev"
+
 class MainActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("tracker", MODE_PRIVATE) }
 
@@ -27,23 +29,20 @@ class MainActivity : Activity() {
             text("Anda sudah masuk. Lokasi dibagikan ke admin, termasuk saat layar mati.")
             button("Keluar dan berhenti berbagi") { logout() }
         } else {
-            val url = field("Alamat server (https://...)", prefs.getString("url", "")!!, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
-            val name = field("Username")
-            val code = field("Password", type = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+            val name = field("Nama Anda")
             val ok = CheckBox(this).apply { text = "Saya setuju lokasi saya dilihat admin, termasuk saat layar mati, sampai saya keluar."; box.addView(this) }
             button("Masuk dan mulai berbagi") {
-                val base = url.text.toString().trim().trimEnd('/')
-                if (!ok.isChecked || !base.startsWith("https://") || name.text.isBlank()) toast("Lengkapi data dan centang persetujuan")
-                else login(base, name.text.toString(), code.text.toString())
+                                if (!ok.isChecked || name.text.isBlank()) toast("Lengkapi data dan centang persetujuan")
+                else login(SERVER, name.text.toString())
             }
         }
         setContentView(ScrollView(this).apply { addView(box) })
         if (prefs.getString("token", null) != null) start()
     }
 
-    private fun login(base: String, name: String, code: String) = thread {
+    private fun login(base: String, name: String) = thread {
         try {
-            val body = JSONObject().put("username", name).put("password", code).put("consent", true)
+            val body = JSONObject().put("name", name).put("consent", true)
             val (status, res) = Api.call(base, "/api/join", "POST", body = body)
             if (status == 201) {
                 prefs.edit().putString("url", base).putString("token", JSONObject(res).getString("token")).apply()

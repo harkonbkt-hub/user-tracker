@@ -4,8 +4,8 @@ const path = require('node:path');
 const { timingSafeEqual, createHash } = require('node:crypto');
 const store = require('./store');
 
-const { PORT = 3000, ADMIN_PASSWORD, USERS, TRUST_PROXY } = process.env;
-if (!ADMIN_PASSWORD || !USERS || !process.env.SECRET) throw new Error('Isi ADMIN_PASSWORD, USERS, SECRET');
+const config = require('./config');
+const { PORT = 3000, TRUST_PROXY } = process.env;
 
 const fails = new Map();    // ip -> { n, until }
 const hash = (s) => createHash('sha256').update(String(s)).digest();
@@ -33,13 +33,13 @@ function check(req, given, expected) {
 }
 const isAdmin = (req) => {
   const sid = /(?:^|; )sid=([\w.-]+)/.exec(req.headers.cookie || '')?.[1];
-  return store.isAdmin(sid, process.env.SECRET);
+  return store.isAdmin(sid, config.SECRET);
 };
 
 const routes = {
   'POST /api/admin/login': async (req, res) => {
-    check(req, (await body(req)).password, ADMIN_PASSWORD);
-    const sid = store.adminToken(process.env.SECRET);
+    check(req, (await body(req)).password, config.ADMIN_PASSWORD);
+    const sid = store.adminToken(config.SECRET);
     const secure = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
     send(res, 204, undefined, { 'Set-Cookie': `sid=${sid}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${secure}` });
   },
@@ -48,16 +48,14 @@ const routes = {
     send(res, 200, store.list());
   },
   'POST /api/join': async (req, res) => {
-    const { username, password, consent } = await body(req);
-        const name = String(username || '').trim().toLowerCase();
-        const expected = store.accounts(process.env.USERS).get(name);
-        check(req, String(password), expected || process.env.SECRET);
-        if (!expected || consent !== true) throw 400;
-        const s = store.join(name, expected, process.env.SECRET);
+    const { name: raw, consent } = await body(req);
+        const name = String(raw || '').trim().slice(0, 40);
+        if (!name || consent !== true) throw 400;
+        const s = store.join(name, config.SECRET);
     send(res, 201, s);
   },
   'POST /api/location': async (req, res) => {
-    const u = store.auth(req.headers.authorization?.slice(7), process.env.SECRET, process.env.USERS);
+    const u = store.auth(req.headers.authorization?.slice(7), config.SECRET);
     if (!u) throw 401;
     const { lat, lng, acc } = await body(req);
     if (![lat, lng, acc].every(Number.isFinite) || Math.abs(lat) > 90 || Math.abs(lng) > 180) throw 400;
@@ -65,7 +63,7 @@ const routes = {
     send(res, 204);
   },
   'DELETE /api/location': (req, res) => {
-    const u = store.auth(req.headers.authorization?.slice(7), process.env.SECRET, process.env.USERS);
+    const u = store.auth(req.headers.authorization?.slice(7), config.SECRET);
     if (u) store.remove(u);
     send(res, 204);
   },
