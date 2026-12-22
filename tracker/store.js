@@ -1,5 +1,5 @@
 // Tanpa database: identitas disimpan di token bertanda tangan milik perangkat.
-const { randomUUID, createHmac, timingSafeEqual } = require('node:crypto');
+const { createHmac, timingSafeEqual } = require('node:crypto');
 const users = new Map();
 const TRAIL = 100, TTL = 30 * 60e3, DAY = 86400e3;
 
@@ -19,13 +19,20 @@ const verify = (token, secret) => {
   return obj.exp > Date.now() ? obj : null;
 };
 
-exports.join = (name, secret) => ({ token: sign({ id: randomUUID(), name, exp: Date.now() + 90 * DAY }, secret) });
+// USERS = "budi:password1,siti:password2"
+const accounts = (list) => new Map(String(list || '').split(/[,\n]+/).map((x) => x.trim()).filter((x) => x.includes(':'))
+  .map((x) => [x.slice(0, x.indexOf(':')).toLowerCase(), x.slice(x.indexOf(':') + 1)]));
+exports.accounts = accounts;
+exports.join = (name, password, secret) =>
+  ({ token: sign({ id: name, name, v: mac(password, secret), exp: Date.now() + 90 * DAY }, secret) });
 exports.adminToken = (secret) => sign({ admin: true, exp: Date.now() + 30 * DAY }, secret);
 exports.isAdmin = (token, secret) => verify(token, secret)?.admin === true;
 // User dibuat ulang dari token, jadi restart server tidak meminta login lagi
-exports.auth = (token, secret) => {
+// Akun dihapus atau password diganti = token langsung tidak berlaku
+exports.auth = (token, secret, list) => {
   const t = verify(token, secret);
-  if (!t?.id) return null;
+  const password = t?.id && accounts(list).get(t.id);
+  if (!password || t.v !== mac(password, secret)) return null;
   return users.get(t.id) || { id: t.id, name: t.name, seen: Date.now(), pos: null, trail: [] };
 };
 exports.move = (u, pos) => {

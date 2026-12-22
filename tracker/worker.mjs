@@ -28,7 +28,7 @@ export class Tracker extends DurableObject {
   async fetch(req) {
     try {
       const route = `${req.method} ${new URL(req.url).pathname}`;
-      const user = () => store.auth(req.headers.get('authorization')?.slice(7), this.env.SECRET);
+      const user = () => store.auth(req.headers.get('authorization')?.slice(7), this.env.SECRET, this.env.USERS);
 
       if (route === 'POST /api/admin/login') {
         this.check(req, (await this.body(req)).password, this.env.ADMIN_PASSWORD);
@@ -41,11 +41,12 @@ export class Tracker extends DurableObject {
         return reply(200, store.list());
       }
       if (route === 'POST /api/join') {
-        const { name, code, consent } = await this.body(req);
-        this.check(req, code, this.env.JOIN_CODE);
-        const clean = String(name || '').trim().slice(0, 40);
-        if (!clean || consent !== true) throw 400;
-        const s = store.join(clean, this.env.SECRET);
+        const { username, password, consent } = await this.body(req);
+        const name = String(username || '').trim().toLowerCase();
+        const expected = store.accounts(this.env.USERS).get(name);
+        this.check(req, String(password), expected || this.env.SECRET);
+        if (!expected || consent !== true) throw 400;
+        const s = store.join(name, expected, this.env.SECRET);
         return reply(201, s);
       }
       if (route === 'POST /api/location') {

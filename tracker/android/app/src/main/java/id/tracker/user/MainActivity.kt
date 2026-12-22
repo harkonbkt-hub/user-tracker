@@ -28,8 +28,8 @@ class MainActivity : Activity() {
             button("Keluar dan berhenti berbagi") { logout() }
         } else {
             val url = field("Alamat server (https://...)", prefs.getString("url", "")!!, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
-            val name = field("Nama Anda")
-            val code = field("Kode tim", type = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+            val name = field("Username")
+            val code = field("Password", type = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
             val ok = CheckBox(this).apply { text = "Saya setuju lokasi saya dilihat admin, termasuk saat layar mati, sampai saya keluar."; box.addView(this) }
             button("Masuk dan mulai berbagi") {
                 val base = url.text.toString().trim().trimEnd('/')
@@ -43,7 +43,7 @@ class MainActivity : Activity() {
 
     private fun login(base: String, name: String, code: String) = thread {
         try {
-            val body = JSONObject().put("name", name).put("code", code).put("consent", true)
+            val body = JSONObject().put("username", name).put("password", code).put("consent", true)
             val (status, res) = Api.call(base, "/api/join", "POST", body = body)
             if (status == 201) {
                 prefs.edit().putString("url", base).putString("token", JSONObject(res).getString("token")).apply()

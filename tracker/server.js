@@ -4,8 +4,8 @@ const path = require('node:path');
 const { timingSafeEqual, createHash } = require('node:crypto');
 const store = require('./store');
 
-const { PORT = 3000, ADMIN_PASSWORD, JOIN_CODE, TRUST_PROXY } = process.env;
-if (!ADMIN_PASSWORD || !JOIN_CODE || !process.env.SECRET) throw new Error('Isi ADMIN_PASSWORD, JOIN_CODE, SECRET');
+const { PORT = 3000, ADMIN_PASSWORD, USERS, TRUST_PROXY } = process.env;
+if (!ADMIN_PASSWORD || !USERS || !process.env.SECRET) throw new Error('Isi ADMIN_PASSWORD, USERS, SECRET');
 
 const fails = new Map();    // ip -> { n, until }
 const hash = (s) => createHash('sha256').update(String(s)).digest();
@@ -48,15 +48,16 @@ const routes = {
     send(res, 200, store.list());
   },
   'POST /api/join': async (req, res) => {
-    const { name, code, consent } = await body(req);
-    check(req, code, JOIN_CODE);
-    const clean = String(name || '').trim().slice(0, 40);
-    if (!clean || consent !== true) throw 400;
-    const s = store.join(clean, process.env.SECRET);
+    const { username, password, consent } = await body(req);
+        const name = String(username || '').trim().toLowerCase();
+        const expected = store.accounts(process.env.USERS).get(name);
+        check(req, String(password), expected || process.env.SECRET);
+        if (!expected || consent !== true) throw 400;
+        const s = store.join(name, expected, process.env.SECRET);
     send(res, 201, s);
   },
   'POST /api/location': async (req, res) => {
-    const u = store.auth(req.headers.authorization?.slice(7), process.env.SECRET);
+    const u = store.auth(req.headers.authorization?.slice(7), process.env.SECRET, process.env.USERS);
     if (!u) throw 401;
     const { lat, lng, acc } = await body(req);
     if (![lat, lng, acc].every(Number.isFinite) || Math.abs(lat) > 90 || Math.abs(lng) > 180) throw 400;
@@ -64,7 +65,7 @@ const routes = {
     send(res, 204);
   },
   'DELETE /api/location': (req, res) => {
-    const u = store.auth(req.headers.authorization?.slice(7), process.env.SECRET);
+    const u = store.auth(req.headers.authorization?.slice(7), process.env.SECRET, process.env.USERS);
     if (u) store.remove(u);
     send(res, 204);
   },
