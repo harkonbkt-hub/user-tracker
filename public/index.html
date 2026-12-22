@@ -1,0 +1,70 @@
+<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bagikan Lokasi</title>
+<style>
+body{font:17px/1.5 system-ui,sans-serif;background:#eef3f1;color:#10302c;max-width:380px;margin:auto;padding:24px}
+input:not([type=checkbox]),button{box-sizing:border-box;width:100%;padding:14px;margin:6px 0;font:inherit;border:2px solid #10302c;border-radius:6px}
+button{background:#10302c;color:#fff}#stop{background:#b3261e;border-color:#b3261e}
+#status{font-weight:600}[hidden]{display:none}
+</style>
+<h1>Bagikan lokasi ke admin</h1>
+<form id="form">
+  <input id="name" placeholder="Nama Anda" maxlength="40" required>
+  <label><input type="checkbox" id="ok" required> Saya setuju lokasi saya dilihat admin setiap kali aplikasi ini dibuka, sampai saya keluar.</label>
+  <button>Mulai berbagi</button>
+</form>
+<button id="stop" hidden>Keluar dan berhenti berbagi</button>
+<p id="status" role="status">Lokasi belum dibagikan.</p>
+<script>
+const $ = (id) => document.getElementById(id);
+let token, watch, timer, last, sent = 0, lock;
+const say = (t) => ($('status').textContent = t);
+const api = (url, method, data) => fetch(url, {
+  method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+  body: data && JSON.stringify(data) });
+
+async function push(gap) {
+  if (!token || !last || Date.now() - sent < gap) return;
+  sent = Date.now();
+  try {
+    const r = await api('/api/location', 'POST', last);
+    if (r.status === 401) { forget(); stop(); return say('Login berakhir. Silakan masuk lagi.'); }
+    say(r.ok ? 'Lokasi sedang dibagikan, terkirim ' + new Date().toLocaleTimeString('id') : 'Gagal mengirim, mencoba lagi.');
+  } catch { say('Koneksi terputus, mencoba lagi.'); }
+}
+const keepAwake = async () => { try { lock = await navigator.wakeLock?.request('screen'); } catch {} };
+document.addEventListener('visibilitychange', () => { if (token && !document.hidden) keepAwake(); });
+
+function stop() {
+  navigator.geolocation.clearWatch(watch); clearInterval(timer); lock?.release();
+  token = last = null; $('form').hidden = false; $('stop').hidden = true;
+}
+const save = (t) => { try { localStorage.setItem('token', t); } catch {} };
+const forget = () => { try { localStorage.removeItem('token'); } catch {} };
+function begin() {
+    $('form').hidden = true; $('stop').hidden = false; say('Mencari sinyal GPS...');
+    watch = navigator.geolocation.watchPosition(
+      ({ coords: c }) => { last = { lat: c.latitude, lng: c.longitude, acc: c.accuracy }; push(10000); },
+      (err) => say(err.code === 1 ? 'Izin lokasi ditolak. Aktifkan di pengaturan browser.' : 'Sinyal GPS belum didapat.'),
+      { enableHighAccuracy: true, maximumAge: 5000 });
+    timer = setInterval(() => push(20000), 5000); // heartbeat saat diam
+    keepAwake();
+}
+$('form').onsubmit = async (e) => {
+  e.preventDefault();
+  const button = e.submitter; button.disabled = true;
+  try {
+    const r = await api('/api/join', 'POST', { name: $('name').value, consent: $('ok').checked });
+    if (!r.ok) return say(r.status === 429 ? 'Terlalu banyak percobaan. Tunggu 10 menit.' : 'Gagal masuk. Coba lagi.');
+    token = (await r.json()).token;
+    save(token); begin();
+  } catch { say('Server tidak terjangkau.'); }
+  finally { button.disabled = false; }
+};
+$('stop').onclick = async () => {
+  try { await api('/api/location', 'DELETE'); say('Berbagi dihentikan.'); }
+  catch { say('Berhenti mengirim. Server belum terhubung.'); }
+  forget(); stop();
+};
+try { token = localStorage.getItem('token'); } catch {}
+if (token) begin(); // sudah pernah login
+</script></html>
